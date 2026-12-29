@@ -2,23 +2,27 @@
 
 
 
-An AI resume ranker that shows the evidence behind each skill.
+A resume ranker that shows the evidence behind each skill.
+
+
+
+!\[Skill Signal Board](screenshot.png)
 
 
 
 \## Features
 
-\- Ranks multiple PDF or TXT resumes against a job description
+\- Ranks PDF or TXT resumes against a job description
 
-\- Marks each required skill as \*\*Proven\*\*, \*\*Claimed\*\* or \*\*Missing\*\*
+\- Marks each skill as \*\*Proven\*\*, \*\*Claimed\*\* or \*\*Missing\*\*, with the resume line as evidence
 
-\- Tap a skill to see the resume line behind it
+\- \*\*Priority Mode:\*\* must-have skills count 3 times as much and re-rank candidates live
 
-\- Blind mode hides file names on screen
+\- Interview questions for claimed skills
 
-\- Warns about possible keyword stuffing
+\- Recognizes some other names, such as ML and sklearn
 
-\- Downloads a CSV report
+\- Keyword-stuffing warning, blind mode and CSV report
 
 
 
@@ -26,13 +30,7 @@ An AI resume ranker that shows the evidence behind each skill.
 
 Score = 60% skill evidence + 40% TF-IDF text similarity.
 
-
-
-\- Proven (skill in a sentence with an action word, such as "built"): full point
-
-\- Claimed (skill only mentioned): half point
-
-\- Missing: zero
+Proven earns a full point, Claimed half, Missing zero.
 
 
 
@@ -60,13 +58,19 @@ Open http://127.0.0.1:5000
 
 
 
+\## Testing
+
+`python test\_accuracy.py` passes 10/10 starter lines. The rules were adjusted using these lines, so this is not a real accuracy figure.
+
+
+
 \## Limitations
 
-\- "Proven" means the resume describes using the skill. It does not verify the claim.
+\- "Proven" means the resume describes using a skill. It does not verify the claim.
 
 \- Only skills in a fixed list are detected.
 
-\- Scanned (image) PDFs cannot be read.
+\- Scanned PDFs cannot be read.
 
 \- Blind mode does not remove names from evidence lines.
 
