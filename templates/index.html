@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skill Signal Board</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main>
+    <h1>SKILL<span>.</span>SIGNAL</h1>
+    <p class="subtitle">See the proof behind every candidate.</p>
+
+    <form id="form" method="post" enctype="multipart/form-data" class="card">
+      <label for="job">Job description</label>
+      <textarea id="job" name="job" rows="6" required
+        placeholder="Paste the job description here">{{ job }}</textarea>
+
+      <label for="resumes">Resumes (PDF or TXT)</label>
+      <input id="resumes" type="file" name="resumes" accept=".pdf,.txt" multiple required>
+
+      <button type="submit" id="submit">Scan candidates</button>
+    </form>
+
+    {% for error in errors %}
+      <p class="error">{{ error }}</p>
+    {% endfor %}
+
+    {% if results %}
+      <div class="toolbar">
+        <label class="switch">
+          <input type="checkbox" id="blind" checked autocomplete="off"> Blind mode
+        </label>
+        <p class="legend">
+          <i class="dot proven"></i> Proven
+          <i class="dot claimed"></i> Claimed
+          <i class="dot missing"></i> Missing
+        </p>
+      </div>
+    {% elif not errors %}
+      <p class="muted">No signals yet. Add a job description and resumes.</p>
+    {% endif %}
+
+    {% for r in results %}
+      <section class="card candidate" style="animation-delay: {{ loop.index0 * 0.1 }}s">
+        <div class="row">
+          <h2 data-name="{{ r.name }}" data-alias="Candidate {{ '%02d' % loop.index }}">Candidate {{ '%02d' % loop.index }}</h2>
+          <strong>{{ r.score }}</strong>
+        </div>
+
+        <div class="signals">
+          {% for s in r.signals %}
+            <button type="button" class="signal" aria-label="{{ s.skill }}: {{ s.status }}"
+              data-skill="{{ s.skill }}" data-status="{{ s.status }}" data-evidence="{{ s.evidence }}">
+              <i class="dot {{ s.status }}"></i>{{ s.skill }}
+            </button>
+          {% else %}
+            <p class="muted">No known skills found in the job description. This score uses text similarity only.</p>
+          {% endfor %}
+        </div>
+	        {% for warning in r.warnings %}
+          <p class="error">⚠ Possible keyword stuffing: {{ warning }}. Please check this resume manually.</p>
+        {% endfor %}
+        <p class="evidence" aria-live="polite">{% if r.signals %}Tap a light to see the proof.{% endif %}</p>
+      </section>
+    {% endfor %}
+  </main>
+
+  <script>
+    const blind = document.getElementById("blind");
+    if (blind) {
+      blind.addEventListener("change", () => {
+        document.querySelectorAll("h2[data-name]").forEach(title => {
+          title.textContent = blind.checked ? title.dataset.alias : title.dataset.name;
+        });
+      });
+    }
+
+    document.querySelectorAll(".signal").forEach(button => {
+      button.addEventListener("click", () => {
+        const box = button.closest(".candidate").querySelector(".evidence");
+        const { skill, status, evidence } = button.dataset;
+        box.textContent = `${skill} (${status}): ${evidence || "Not found in this resume."}`;
+      });
+    });
+
+    document.getElementById("form").addEventListener("submit", () => {
+      const submit = document.getElementById("submit");
+      submit.textContent = "Scanning...";
+      submit.disabled = true;
+    });
+  </script>
+<script>
+    const toolbar = document.querySelector(".toolbar");
+    if (toolbar) {
+      const download = document.createElement("button");
+      download.type = "button";
+      download.textContent = "Download report";
+      download.style.cssText = "padding:9px 16px;border-radius:99px;border:1px solid #555;background:#101010;color:#f2f2f2";
+      toolbar.appendChild(download);
+
+      download.addEventListener("click", () => {
+        const cell = value => {
+          let text = String(value);
+          if (/^[=+\-@]/.test(text)) text = "'" + text;  // stops Excel running it as a formula
+          return `"${text.replace(/"/g, '""')}"`;
+        };
+        const rows = [["Rank", "Candidate", "Score", "Proven", "Claimed", "Missing"]];
+
+        document.querySelectorAll(".candidate").forEach((card, index) => {
+          const skills = status => [...card.querySelectorAll(`.signal[data-status="${status}"]`)]
+            .map(button => button.dataset.skill).join("; ");
+          rows.push([
+            index + 1,
+            card.querySelector("h2").textContent,
+            card.querySelector("strong").textContent,
+            skills("proven"), skills("claimed"), skills("missing"),
+          ]);
+        });
+
+        const csv = rows.map(row => row.map(cell).join(",")).join("\r\n");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+        link.download = "skill-signal-report.csv";
+        link.click();
+        URL.revokeObjectURL(link.href);
+      });
+    }
+  </script>
+</body>
+</html>

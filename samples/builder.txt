@@ -1,0 +1,5 @@
+SKILLS
+Python, SQL, Git
+PROJECTS
+Built a Flask web app in Python with HTML and CSS.
+Trained a machine learning model using pandas, numpy and scikit-learn.

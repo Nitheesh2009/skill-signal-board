@@ -1,0 +1,2 @@
+SKILLS
+Python, SQL, Git, Flask, HTML, CSS, machine learning, deep learning, NLP, TensorFlow, pandas, numpy, scikit-learn
