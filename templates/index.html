@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skill Signal Board</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .card { background-image: radial-gradient(300px circle at var(--x, -400px) var(--y, -400px), rgba(255,255,255,0.09), transparent); }
+    .candidate.top { border-color: #ff2d2d; box-shadow: 0 0 35px rgba(255,45,45,0.22); }
+    .candidate.top::before { content: "● TOP SIGNAL"; display: block; margin-bottom: 10px; color: #ff2d2d; font-family: 'Doto', monospace; font-weight: 900; }
+    .meter { display: grid; grid-template-columns: repeat(20, 1fr); gap: 5px; margin-top: 12px; }
+    .meter i { height: 8px; border-radius: 99px; background: #2a2a2a; transition: background 0.4s, box-shadow 0.4s; }
+    .meter i.on { background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.7); }
+    input[type="file"] { padding: 34px 16px; border: 2px dashed #555; text-align: center; cursor: pointer; }
+    input[type="file"]:hover { border-color: #ff2d2d; }
+    input[type="file"]::file-selector-button { margin-right: 12px; padding: 9px 16px; color: #000; background: #fff; border: 0; border-radius: 99px; cursor: pointer; }
+    .download { padding: 9px 16px; border-radius: 99px; border: 1px solid #555; background: #101010; color: #f2f2f2; }
+  </style>
 </head>
 <body>
   <main>
@@ -16,7 +28,7 @@
       <textarea id="job" name="job" rows="6" required
         placeholder="Paste the job description here">{{ job }}</textarea>
 
-      <label for="resumes">Resumes (PDF or TXT)</label>
+      <label for="resumes">Resumes (PDF or TXT): drop files on the box</label>
       <input id="resumes" type="file" name="resumes" accept=".pdf,.txt" multiple required>
 
       <button type="submit" id="submit">Scan candidates</button>
@@ -36,6 +48,7 @@
           <i class="dot claimed"></i> Claimed
           <i class="dot missing"></i> Missing
         </p>
+        <button type="button" id="download" class="download">Download report</button>
       </div>
     {% elif not errors %}
       <p class="muted">No signals yet. Add a job description and resumes.</p>
@@ -47,6 +60,7 @@
           <h2 data-name="{{ r.name }}" data-alias="Candidate {{ '%02d' % loop.index }}">Candidate {{ '%02d' % loop.index }}</h2>
           <strong>{{ r.score }}</strong>
         </div>
+        <div class="meter" aria-hidden="true">{% for n in range(20) %}<i></i>{% endfor %}</div>
 
         <div class="signals">
           {% for s in r.signals %}
@@ -58,74 +72,169 @@
             <p class="muted">No known skills found in the job description. This score uses text similarity only.</p>
           {% endfor %}
         </div>
-	        {% for warning in r.warnings %}
+
+        {% for warning in r.warnings %}
           <p class="error">⚠ Possible keyword stuffing: {{ warning }}. Please check this resume manually.</p>
         {% endfor %}
+
+        {% set claimed = r.signals | selectattr("status", "equalto", "claimed") | list %}
+        {% if claimed %}
+          <details style="margin-top:16px">
+            <summary style="cursor:pointer">Verify in interview ({{ claimed | length }})</summary>
+            <ul class="muted">
+              {% for s in claimed %}
+                <li style="margin-top:8px">
+                  {% if loop.index0 % 3 == 0 %}
+                    Tell me about a time you used {{ s.skill }}. What did you build?
+                  {% elif loop.index0 % 3 == 1 %}
+                    What problem did you solve with {{ s.skill }}, and what was difficult?
+                  {% else %}
+                    How would you use {{ s.skill }} in a small project? Walk me through it.
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </details>
+        {% endif %}
+
         <p class="evidence" aria-live="polite">{% if r.signals %}Tap a light to see the proof.{% endif %}</p>
       </section>
     {% endfor %}
   </main>
 
   <script>
-    const blind = document.getElementById("blind");
-    if (blind) {
-      blind.addEventListener("change", () => {
-        document.querySelectorAll("h2[data-name]").forEach(title => {
-          title.textContent = blind.checked ? title.dataset.alias : title.dataset.name;
+    (() => {
+      const cards = [...document.querySelectorAll(".candidate")];
+      const signals = card => [...card.querySelectorAll(".signal")];
+      const scoreOf = card => Number(card.querySelector("strong").textContent);
+
+      document.getElementById("form").addEventListener("submit", () => {
+        const submit = document.getElementById("submit");
+        submit.textContent = "Scanning...";
+        submit.disabled = true;
+      });
+
+      // Meters and Top Signal badge
+      const paint = () => {
+        const leader = document.querySelector(".candidate");
+        cards.forEach(card => {
+          card.querySelectorAll(".meter i").forEach((dot, i) =>
+            dot.classList.toggle("on", i < Math.round(scoreOf(card) / 5)));
+          card.classList.toggle("top", card === leader && cards.length > 1);
         });
-      });
-    }
+      };
+      paint();
 
-    document.querySelectorAll(".signal").forEach(button => {
-      button.addEventListener("click", () => {
-        const box = button.closest(".candidate").querySelector(".evidence");
-        const { skill, status, evidence } = button.dataset;
-        box.textContent = `${skill} (${status}): ${evidence || "Not found in this resume."}`;
-      });
-    });
+      // Blind mode
+      const blind = document.getElementById("blind");
+      if (blind) {
+        blind.addEventListener("change", () => {
+          document.querySelectorAll("h2[data-name]").forEach(title => {
+            title.textContent = blind.checked ? title.dataset.alias : title.dataset.name;
+          });
+        });
+      }
 
-    document.getElementById("form").addEventListener("submit", () => {
-      const submit = document.getElementById("submit");
-      submit.textContent = "Scanning...";
-      submit.disabled = true;
-    });
-  </script>
-<script>
-    const toolbar = document.querySelector(".toolbar");
-    if (toolbar) {
-      const download = document.createElement("button");
-      download.type = "button";
-      download.textContent = "Download report";
-      download.style.cssText = "padding:9px 16px;border-radius:99px;border:1px solid #555;background:#101010;color:#f2f2f2";
-      toolbar.appendChild(download);
+      // Evidence on tap
+      cards.forEach(card => signals(card).forEach(button => {
+        button.addEventListener("click", () => {
+          const { skill, status, evidence } = button.dataset;
+          card.querySelector(".evidence").textContent =
+            `${skill} (${status}): ${evidence || "Not found in this resume."}`;
+        });
+      }));
 
-      download.addEventListener("click", () => {
-        const cell = value => {
-          let text = String(value);
-          if (/^[=+\-@]/.test(text)) text = "'" + text;  // stops Excel running it as a formula
-          return `"${text.replace(/"/g, '""')}"`;
+      // CSV report
+      const download = document.getElementById("download");
+      if (download) {
+        download.addEventListener("click", () => {
+          const cell = value => {
+            let text = String(value);
+            if (/^[=+\-@]/.test(text)) text = "'" + text;  // stops Excel running it as a formula
+            return `"${text.replace(/"/g, '""')}"`;
+          };
+          const rows = [["Rank", "Candidate", "Score", "Proven", "Claimed", "Missing"]];
+
+          document.querySelectorAll(".candidate").forEach((card, index) => {
+            const skills = status => signals(card)
+              .filter(s => s.dataset.status === status)
+              .map(s => s.dataset.skill).join("; ");
+            rows.push([index + 1, card.querySelector("h2").textContent, scoreOf(card),
+              skills("proven"), skills("claimed"), skills("missing")]);
+          });
+
+          const csv = rows.map(row => row.map(cell).join(",")).join("\r\n");
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+          link.download = "skill-signal-report.csv";
+          link.click();
+          URL.revokeObjectURL(link.href);
+        });
+      }
+
+      // Priority Mode
+      if (cards.length && signals(cards[0]).length) {
+        const points = { proven: 1, claimed: 0.5, missing: 0 };
+        const musts = new Set();
+        const average = (card, weight) => {
+          let got = 0, total = 0;
+          signals(card).forEach(s => {
+            const w = weight(s.dataset.skill);
+            got += w * points[s.dataset.status];
+            total += w;
+          });
+          return got / total;
         };
-        const rows = [["Rank", "Candidate", "Score", "Proven", "Claimed", "Missing"]];
 
-        document.querySelectorAll(".candidate").forEach((card, index) => {
-          const skills = status => [...card.querySelectorAll(`.signal[data-status="${status}"]`)]
-            .map(button => button.dataset.skill).join("; ");
-          rows.push([
-            index + 1,
-            card.querySelector("h2").textContent,
-            card.querySelector("strong").textContent,
-            skills("proven"), skills("claimed"), skills("missing"),
-          ]);
+        // Remember the text-similarity part of each score
+        cards.forEach(card => {
+          card.dataset.base = scoreOf(card) - 60 * average(card, () => 1);
         });
 
-        const csv = rows.map(row => row.map(cell).join(",")).join("\r\n");
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-        link.download = "skill-signal-report.csv";
-        link.click();
-        URL.revokeObjectURL(link.href);
+        const panel = document.createElement("section");
+        panel.className = "card";
+        panel.innerHTML = '<strong>Priority Mode</strong><p class="muted">Tap your must-have skills. They count 3 times as much.</p><div class="signals"></div>';
+
+        signals(cards[0]).forEach(s => {
+          const skill = s.dataset.skill;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "signal";
+          chip.textContent = skill;
+          chip.setAttribute("aria-pressed", "false");
+
+          chip.addEventListener("click", () => {
+            const on = !musts.has(skill);
+            on ? musts.add(skill) : musts.delete(skill);
+            chip.setAttribute("aria-pressed", on);
+            chip.style.background = on ? "#ff2d2d" : "";
+            chip.style.color = on ? "#000" : "";
+
+            cards.forEach(card => {
+              const score = Number(card.dataset.base) + 60 * average(card, k => musts.has(k) ? 3 : 1);
+              card.querySelector("strong").textContent = score.toFixed(1);
+            });
+
+            [...cards].sort((a, b) => scoreOf(b) - scoreOf(a))
+              .forEach(card => card.parentNode.appendChild(card));
+            paint();
+          });
+
+          panel.querySelector(".signals").appendChild(chip);
+        });
+
+        cards[0].before(panel);
+      }
+
+      // Mouse spotlight
+      document.querySelectorAll(".card").forEach(card => {
+        card.addEventListener("pointermove", event => {
+          const box = card.getBoundingClientRect();
+          card.style.setProperty("--x", `${event.clientX - box.left}px`);
+          card.style.setProperty("--y", `${event.clientY - box.top}px`);
+        });
       });
-    }
+    })();
   </script>
 </body>
 </html>

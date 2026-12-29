@@ -23,7 +23,8 @@ OTHER_HEADINGS = {
     "summary", "objective", "achievements", "hobbies",
 }
 ACTIONS = re.compile(
-    r"\b(built|developed|created|designed|implemented|trained|deployed|used|automated|analy[sz]ed)\b",
+    r"\b(built|developed|created|designed|implemented|trained|deployed|used|"
+    r"automated|analy[sz]ed|wrote|maintained|managed|optimi[sz]ed|responsible for)\b",
     re.IGNORECASE,
 )
 POINTS = {"proven": 1.0, "claimed": 0.5, "missing": 0.0}
@@ -43,10 +44,23 @@ def clean(text):
     doc = nlp(text.lower())
     return " ".join(t.lemma_ for t in doc if t.is_alpha and not t.is_stop)
 
+ALIASES = {
+    "machine learning": ["ml"],
+    "scikit-learn": ["sklearn", "scikit learn"],
+    "javascript": ["js"],
+    "nlp": ["natural language processing"],
+    "sql": ["mysql", "postgresql", "sqlite"],
+}
+
 
 def has_skill(skill, text):
-    pattern = rf"(?<![a-z0-9]){re.escape(skill)}(?![a-z0-9+#])"
-    return re.search(pattern, text.lower()) is not None
+    """Check the skill name and its other common names."""
+    text = text.lower()
+    for name in [skill] + ALIASES.get(skill, []):
+        pattern = rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9+#])"
+        if re.search(pattern, text):
+            return True
+    return False
 
 
 def find_skills(text):
@@ -74,34 +88,27 @@ def split_lines(text):
     return pairs
 
 
+NEGATED = re.compile(
+    r"\b(never (used|worked|learn\w*)|no experience (in|with)|"
+    r"(have not|haven['’]t) (used|worked|learn\w*)|not familiar with)\b"
+    r".*?(?=\bbut\b|[.;]|$)",
+    re.IGNORECASE,
+)
+
+
 def check_skill(skill, pairs):
     """Proven needs an action word outside the skills list."""
     status, evidence = "missing", ""
     for section, sentence in pairs:
-        if not has_skill(skill, sentence):
+        usable = NEGATED.sub("", sentence)  # ignore "never used ..." parts
+        if not has_skill(skill, usable):
             continue
         in_skill_list = section in {"skills", "technical skills"}
-        if not in_skill_list and ACTIONS.search(sentence):
+        if not in_skill_list and ACTIONS.search(usable):
             return "proven", hide_contacts(sentence)
         if status == "missing":
             status, evidence = "claimed", hide_contacts(sentence)
     return status, evidence
-
-
-def check_skill(skill, pairs):
-    """Decide if a skill is proven, claimed or missing."""
-    status, evidence = "missing", ""
-    for section, sentence in pairs:
-        if not has_skill(skill, sentence):
-            continue
-        in_skill_list = section in {"skills", "technical skills"}
-        if not in_skill_list and (section in PROOF_HEADINGS or ACTIONS.search(sentence)):
-            return "proven", hide_contacts(sentence)
-        if status == "missing":
-            status, evidence = "claimed", hide_contacts(sentence)
-    return status, evidence
-
-
 def find_stuffing(text, limit=8):
     """Return skills repeated suspiciously often."""
     text = unicodedata.normalize("NFKC", text).lower()
